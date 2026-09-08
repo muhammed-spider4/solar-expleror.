@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar Explorer</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#050817;--panel:rgba(10,16,38,.88);--panel2:rgba(18,28,62,.94);
+  --text:#fff;--muted:#aeb8d6;--accent:#6ea8ff;--line:rgba(255,255,255,.12);
+}
+body{font-family:Arial,Helvetica,sans-serif;background:radial-gradient(circle at top,#111d45,#050817 48%,#02030a);color:var(--text);min-height:100vh}
+button,select,input{font:inherit}
+button{border:0;color:white;background:#1b2854;padding:10px 13px;border-radius:11px;cursor:pointer;transition:.18s}
+button:hover{background:#2b3d79;transform:translateY(-1px)}
+button.active{background:#4269c4}
+#app{min-height:100vh;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px}
+.brand,.toolbar,.panel,.card{background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.28);backdrop-filter:blur(12px)}
+.brand{padding:12px 16px;border-radius:16px}
+.brand h1{font-size:21px}.brand p{font-size:12px;color:var(--muted);margin-top:4px}
+.toolbar{display:flex;gap:7px;align-items:center;padding:8px;border-radius:14px;flex-wrap:wrap;justify-content:flex-end}
+#screen{flex:1;position:relative;overflow:hidden}
+.view{display:none;height:100%;padding:10px 14px 24px}.view.active{display:block}
+canvas{width:100%;height:calc(100vh - 175px);display:block;border-radius:18px;background:#02040b}
+.hud{position:absolute;left:28px;top:24px;background:rgba(5,9,22,.78);padding:9px 12px;border-radius:12px;border:1px solid var(--line);color:#c7d2ef}
+.orbits-info{position:absolute;right:28px;top:24px;background:rgba(5,9,22,.78);padding:9px 12px;border-radius:12px;border:1px solid var(--line);color:#c7d2ef}
+nav{display:flex;gap:7px;overflow:auto;padding:0 14px 12px}
+nav button{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.card{padding:16px;border-radius:18px}
+.card h3{margin-bottom:8px}.card p{color:var(--muted);line-height:1.5;font-size:14px}
+.planet-dot{width:38px;height:38px;border-radius:50%;margin-bottom:10px;box-shadow:0 0 20px currentColor}
+.stat{display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.07);padding:8px 0;font-size:13px}.stat span:last-child{color:#8fb6ff}
+.game-area{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:auto}
+.game-box{min-height:300px;padding:25px;text-align:center;border-radius:20px;background:var(--panel);border:1px solid var(--line)}
+.big-score{font-size:38px;font-weight:700;margin:10px}
+.question{font-size:21px;line-height:1.4;margin:20px 0}
+.answers{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+#paintCanvas{width:100%;height:55vh;background:#061022;border-radius:18px;border:1px solid var(--line);display:block;touch-action:none}
+.paint-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.color{width:34px;height:34px;border-radius:50%;padding:0;border:2px solid #fff4}
+.settings{max-width:720px;margin:auto;display:grid;gap:12px}
+.setting{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:15px;border-radius:15px;background:var(--panel);border:1px solid var(--line)}
+.setting p{color:var(--muted);font-size:13px}
+.clock{font-size:62px;text-align:center;margin:45px 0 8px}
+.date-now{text-align:center;color:var(--muted);font-size:18px}
+.message{padding:12px;border-radius:12px;background:rgba(49,73,144,.25);border:1px solid rgba(110,168,255,.2);color:#dce7ff}
+.hidden{display:none!important}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#172653;padding:12px 16px;border-radius:12px;border:1px solid var(--line);z-index:100;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+@media(max-width:800px){.top{flex-direction:column;align-items:stretch}.toolbar{justify-content:center}.answers{grid-template-columns:1fr}.clock{font-size:45px}canvas{height:calc(100vh - 235px)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="brand"><h1>🚀 Solar Explorer</h1><p id="subtitle">Güneş Sistemi'ni keşfet</p></div>
+    <div class="toolbar">
+      <button id="pauseBtn" onclick="setSpeed(0)">⏸</button>
+      <button onclick="setSpeed(1)" id="x1">1x</button>
+      <button onclick="setSpeed(10)" id="x10">10x</button>
+      <button onclick="setSpeed(100)" id="x100">100x</button>
+      <button onclick="go('home')" id="homeTop">🏠</button>
+    </div>
+  </div>
+
+  <nav id="nav"></nav>
+
+  <main id="screen">
+    <section id="home" class="view active">
+      <div style="max-width:1000px;margin:auto">
+        <div class="card" style="margin-bottom:14px">
+          <h2 id="welcomeTitle">🌌 Uzayı keşfetmeye hazır mısın?</h2>
+          <p id="welcomeText" style="margin-top:8px;color:var(--muted);line-height:1.6">
+            Gezegenleri incele, oyunları oyna, kendi uzay resmini boya ve ayarlarını değiştir.
+          </p>
+        </div>
+        <div class="grid">
+          <div class="card"><h3>🪐 <span id="m1">Gezegenleri Keşfet</span></h3><p id="m1p">Yörüngeleri gör ve gezegenlere tıkla.</p><button onclick="go('explore')" style="margin-top:12px" id="bExplore">Keşfet</button></div>
+          <div class="card"><h3>🎮 <span id="m2">Uzay Oyunları</span></h3><p id="m2p">Bilgini test et ve puan topla.</p><button onclick="go('games')" style="margin-top:12px" id="bGames">Oyna</button></div>
+          <div class="card"><h3>🖍️ <span id="m3">Uzayı Boya</span></h3><p id="m3p">Kendi gezegen tasarımını yap.</p><button onclick="go('paint')" style="margin-top:12px" id="bPaint">Boyamaya Başla</button></div>
+          <div class="card"><h3>⏰ <span id="m4">Saat</span></h3><p id="m4p">Saat ve tarihi canlı olarak görüntüle.</p><button onclick="go('clock')" style="margin-top:12px" id="bClock">Saati Göster</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="explore" class="view">
+      <div class="hud">📅 <span id="simDate">-</span></div>
+      <div class="orbits-info">🖱️ <span id="hint">Gezegene tıkla</span></div>
+      <canvas id="spaceCanvas"></canvas>
+      <div id="planetCard" class="card hidden" style="position:absolute;right:28px;bottom:28px;width:310px;max-width:calc(100% - 56px)">
+        <h2 id="pcName"></h2><p id="pcDesc" style="color:var(--muted);line-height:1.5;margin:8px 0 10px"></p>
+        <div class="stat"><span id="sDiameter">Çap</span><span id="pcDiameter"></span></div>
+        <div class="stat"><span id="sYear">Yıl</span><span id="pcYear"></span></div>
+        <div class="stat"><span id="sMoons">Uydular</span><span id="pcMoons"></span></div>
+        <div class="stat"><span id="sTemp">Sıcaklık</span><span id="pcTemp"></span></div>
+      </div>
+    </section>
+
+    <section id="info" class="view">
+      <div style="max-width:1050px;margin:auto">
+        <h2 id="infoTitle">📚 Daha Fazla Bilgi</h2>
+        <div class="grid" id="planetGrid" style="margin-top:14px"></div>
+      </div>
+    </section>
+
+    <section id="games" class="view">
+      <div class="game-area">
+        <div class="card"><h2 id="gamesTitle">🎮 Uzay Oyunları</h2><p id="gameIntro" style="color:var(--muted);margin-top:6px">Doğru cevaplarla yıldız topla.</p></div>
+        <div class="game-box">
+          <div id="motivation" class="message">🚀 Başarılar!</div>
+          <div class="big-score" id="score">0 ⭐</div>
+          <div class="question" id="question">-</div>
+          <div class="answers" id="answers"></div>
+          <button onclick="newQuestion()" style="margin-top:14px" id="nextQ">Yeni Soru</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="paint" class="view">
+      <div style="max-width:1050px;margin:auto">
+        <h2 id="paintTitle">🖍️ Uzayı Boya</h2>
+        <p id="paintDesc" style="color:var(--muted);margin:6px 0 10px">Aşağıdaki alanı fırçayla çiz ve kendi gezegenini tasarla.</p>
+        <div class="paint-tools" id="paintTools"></div>
+        <canvas id="paintCanvas"></canvas>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button onclick="clearPaint()" id="clearPaint">Temizle</button>
+          <button onclick="savePaint()" id="savePaint">Kaydet</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="clock" class="view">
+      <div class="card" style="max-width:700px;margin:auto">
+        <h2 style="text-align:center" id="clockTitle">⏰ Saat</h2>
+        <div class="clock" id="clockTime">00:00:00</div>
+        <div class="date-now" id="clockDate">-</div>
+      </div>
+    </section>
+
+    <section id="settings" class="view">
+      <div class="settings">
+        <div class="card"><h2 id="settingsTitle">⚙️ Ayarlar</h2></div>
+        <div class="setting">
+          <div><h3 id="langLabel">🌐 Dil</h3><p id="langDesc">Program dilini değiştir.</p></div>
+          <select id="langSelect" onchange="changeLanguage(this.value)">
+            <option value="tr">🇹🇷 Türkçe</option>
+            <option value="en">🇬🇧 English</option>
+            <option value="ar">🇸🇦 العربية</option>
+          </select>
+        </div>
+        <div class="setting">
+          <div><h3 id="soundLabel">🔊 Ses</h3><p id="soundDesc">Oyun seslerini aç/kapat.</p></div>
+          <button onclick="toggleSound()" id="soundBtn">Açık</button>
+        </div>
+        <div class="setting">
+          <div><h3 id="themeLabel">🌙 Tema</h3><p id="themeDesc">Koyu tema en iyi uzay deneyimini verir.</p></div>
+          <button onclick="toggleTheme()" id="themeBtn">Koyu</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const T={
+tr:{
+subtitle:"Güneş Sistemi'ni keşfet",home:"Ana Menü",explore:"Gezegenleri Keşfet",info:"Daha Fazla Bilgi",games:"Uzay Oyunları",paint:"Uzayı Boya",clock:"Saat",settings:"Ayarlar",
+welcome:"🌌 Uzayı keşfetmeye hazır mısın?",welcomeText:"Gezegenleri incele, oyunları oyna, kendi uzay resmini boya ve ayarlarını değiştir.",
+exploreBtn:"Keşfet",play:"Oyna",startPaint:"Boyamaya Başla",showClock:"Saati Göster",
+m1p:"Yörüngeleri gör ve gezegenlere tıkla.",m2p:"Bilgini test et ve puan topla.",m3p:"Kendi gezegen tasarımını yap.",m4p:"Saat ve tarihi canlı olarak görüntüle.",
+hint:"Gezegene tıkla",diameter:"Çap",year:"Yıl uzunluğu",moons:"Uydular",temp:"Sıcaklık",infoTitle:"📚 Daha Fazla Bilgi",
+gamesTitle:"🎮 Uzay Oyunları",gameIntro:"Doğru cevaplarla yıldız topla.",newQ:"Yeni Soru",paintTitle:"🖍️ Uzayı Boya",
+paintDesc:"Aşağıdaki alanı fırçayla çiz ve kendi gezegenini tasarla.",clear:"Temizle",save:"Kaydet",clockTitle:"⏰ Saat",settingsTitle:"⚙️ Ayarlar",
+lang:"🌐 Dil",langDesc:"Program dilini değiştir.",sound:"🔊 Ses",soundDesc:"Oyun seslerini aç/kapat.",theme:"🌙 Tema",themeDesc:"Koyu tema en iyi uzay deneyimini verir.",
+on:"Açık",off:"Kapalı",dark:"Koyu",light:"Açık",success:"Harika! Doğru cevap! 🚀",wrong:"Bu sefer olmadı. Tekrar dene! 🌟",motivations:["Muhteşem gidiyorsun!","Bir gezegen daha öğrenildi!","Uzay kaşifi seviyen yükseliyor!","Yıldız toplamaya devam!"],
+questions:[
+["Güneş'e en yakın gezegen hangisidir?",["Merkür","Venüs","Mars","Dünya"],"Merkür"],
+["En büyük gezegen hangisidir?",["Satürn","Jüpiter","Neptün","Dünya"],"Jüpiter"],
+["Hangi gezegen halkalarıyla ünlüdür?",["Mars","Venüs","Satürn","Merkür"],"Satürn"],
+["Dünya'nın kaç doğal uydusu vardır?",["0","1","2","4"],"1"]
+]}, 
+en:{
+subtitle:"Explore the Solar System",home:"Home",explore:"Explore Planets",info:"More Information",games:"Space Games",paint:"Color Space",clock:"Clock",settings:"Settings",
+welcome:"🌌 Ready to explore space?",welcomeText:"Explore planets, play games, color space art and change settings.",
+exploreBtn:"Explore",play:"Play",startPaint:"Start Coloring",showClock:"Show Clock",m1p:"See the orbits and click planets.",m2p:"Test your knowledge and earn points.",m3p:"Design your own planet.",m4p:"See the live time and date.",
+hint:"Click a planet",diameter:"Diameter",year:"Year length",moons:"Moons",temp:"Temperature",infoTitle:"📚 More Information",gamesTitle:"🎮 Space Games",gameIntro:"Earn stars with correct answers.",newQ:"New Question",paintTitle:"🖍️ Color Space",paintDesc:"Draw below and design your own planet.",clear:"Clear",save:"Save",clockTitle:"⏰ Clock",settingsTitle:"⚙️ Settings",
+lang:"🌐 Language",langDesc:"Change the program language.",sound:"🔊 Sound",soundDesc:"Turn game sounds on/off.",theme:"🌙 Theme",themeDesc:"Dark mode gives the best space experience.",on:"On",off:"Off",dark:"Dark",light:"Light",success:"Great! Correct answer! 🚀",wrong:"Not this time. Try again! 🌟",motivations:["Amazing work!","Another planet learned!","Your explorer level is rising!","Keep collecting stars!"],
+questions:[
+["Which planet is closest to the Sun?",["Mercury","Venus","Mars","Earth"],"Mercury"],
+["Which is the largest planet?",["Saturn","Jupiter","Neptune","Earth"],"Jupiter"],
+["Which planet is famous for its rings?",["Mars","Venus","Saturn","Mercury"],"Saturn"],
+["How many natural moons does Earth have?",["0","1","2","4"],"1"]
+]},
+ar:{
+subtitle:"اكتشف النظام الشمسي",home:"الرئيسية",explore:"استكشاف الكواكب",info:"معلومات أكثر",games:"ألعاب الفضاء",paint:"لوّن الفضاء",clock:"الساعة",settings:"الإعدادات",
+welcome:"🌌 هل أنت مستعد لاستكشاف الفضاء؟",welcomeText:"استكشف الكواكب، العب، لوّن رسومات الفضاء وغيّر الإعدادات.",
+exploreBtn:"استكشف",play:"العب",startPaint:"ابدأ التلوين",showClock:"عرض الساعة",m1p:"شاهد المدارات واضغط على الكواكب.",m2p:"اختبر معلوماتك واجمع النقاط.",m3p:"صمّم كوكبك الخاص.",m4p:"شاهد الوقت والتاريخ مباشرة.",
+hint:"اضغط على كوكب",diameter:"القطر",year:"طول السنة",moons:"الأقمار",temp:"الحرارة",infoTitle:"📚 معلومات أكثر",gamesTitle:"🎮 ألعاب الفضاء",gameIntro:"اجمع النجوم بالإجابات الصحيحة.",newQ:"سؤال جديد",paintTitle:"🖍️ لوّن الفضاء",paintDesc:"ارسم بالأسفل وصمّم كوكبك الخاص.",clear:"مسح",save:"حفظ",clockTitle:"⏰ الساعة",settingsTitle:"⚙️ الإعدادات",
+lang:"🌐 اللغة",langDesc:"غيّر لغة البرنامج.",sound:"🔊 الصوت",soundDesc:"تشغيل أو إيقاف أصوات اللعبة.",theme:"🌙 المظهر",themeDesc:"الوضع الداكن يمنحك أفضل تجربة فضائية.",on:"مفعل",off:"متوقف",dark:"داكن",light:"فاتح",success:"رائع! إجابة صحيحة! 🚀",wrong:"ليست هذه المرة. حاول مجددًا! 🌟",motivations:["عمل رائع!","تعلمت كوكبًا جديدًا!","مستوى المستكشف يرتفع!","استمر في جمع النجوم!"],
+questions:[
+["ما أقرب كوكب إلى الشمس؟",["عطارد","الزهرة","المريخ","الأرض"],"عطارد"],
+["ما أكبر كوكب؟",["زحل","المشتري","نبتون","الأرض"],"المشتري"],
+["أي كوكب مشهور بحلقاته؟",["المريخ","الزهرة","زحل","عطارد"],"زحل"],
+["كم عدد أقمار الأرض الطبيعية؟",["0","1","2","4"],"1"]
+]}
+};
+
+const planets=[
+{name:"Merkür",color:"#a6a6a6",r:5,orbit:75,period:87.97,d:"4,879 km",m:"0",t:"167°C",desc:{tr:"Güneş'e en yakın gezegendir.",en:"The closest planet to the Sun.",ar:"أقرب كوكب إلى الشمس."},a:.5},
+{name:"Venüs",color:"#d9ad77",r:7,orbit:105,period:224.7,d:"12,104 km",m:"0",t:"464°C",desc:{tr:"Kalın atmosferi nedeniyle çok sıcaktır.",en:"It is extremely hot because of its thick atmosphere.",ar:"حار جدًا بسبب غلافه الجوي الكثيف."},a:2.0},
+{name:"Dünya",color:"#4a8cff",r:8,orbit:138,period:365.25,d:"12,742 km",m:"1",t:"15°C",desc:{tr:"Yaşam bildiğimiz tek gezegendir.",en:"The only planet known to host life.",ar:"الكوكب الوحيد المعروف بوجود الحياة عليه."},a:4.1},
+{name:"Mars",color:"#c9573d",r:7,orbit:172,period:686.98,d:"6,779 km",m:"2",t:"-63°C",desc:{tr:"Kızıl Gezegen olarak bilinir.",en:"Known as the Red Planet.",ar:"يُعرف بالكوكب الأحمر."},a:1.0},
+{name:"Jüpiter",color:"#d3a27a",r:15,orbit:215,period:4332.6,d:"139,820 km",m:"95+",t:"-110°C",desc:{tr:"Güneş Sistemi'nin en büyük gezegenidir.",en:"The largest planet in the Solar System.",ar:"أكبر كواكب النظام الشمسي."},a:3.1},
+{name:"Satürn",color:"#d8c18c",r:13,orbit:265,period:10759,d:"116,460 km",m:"140+",t:"-140°C",desc:{tr:"Belirgin halkalarıyla ünlüdür.",en:"Famous for its prominent rings.",ar:"مشهور بحلقاته المميزة."},a:5.0},
+{name:"Uranüs",color:"#7ddae0",r:10,orbit:315,period:30687,d:"50,724 km",m:"27",t:"-195°C",desc:{tr:"Yan yatmış gibi döner.",en:"It rotates almost on its side.",ar:"يدور وكأنه مائل على جانبه."},a:2.7},
+{name:"Neptün",color:"#416ce7",r:10,orbit:360,period:60190,d:"49,244 km",m:"14",t:"-200°C",desc:{tr:"Güneş'e en uzak gezegendir.",en:"The farthest planet from the Sun.",ar:"أبعد كوكب عن الشمس."},a:4.0}
+];
+
+let lang=localStorage.getItem("solar_lang")||"tr";
+let sound=true, dark=true, speed=1, currentDate=new Date(), score=0, qIndex=0, selectedPlanet=null;
+const $=id=>document.getElementById(id);
+
+function tr(){return T[lang]}
+function go(id){
+ document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+ $(id).classList.add("active");
+ if(id==="explore") resizeSpace();
+ if(id==="games" && !$("question").dataset.ready) newQuestion();
+ if(id==="paint") resizePaint();
+}
+function buildNav(){
+ $("nav").innerHTML=["home","explore","info","games","paint","clock","settings"].map(k=>`<button onclick="go('${k}')">${tr()[k]}</button>`).join("");
+}
+function applyLanguage(){
+ const x=tr();
+ document.documentElement.lang=lang;
+ document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+ $("subtitle").textContent=x.subtitle;
+ $("welcomeTitle").textContent=x.welcome;$("welcomeText").textContent=x.welcomeText;
+ $("m1").textContent=x.explore;$("m2").textContent=x.games;$("m3").textContent=x.paint;$("m4").textContent=x.clock;
+ $("m1p").textContent=x.m1p;$("m2p").textContent=x.m2p;$("m3p").textContent=x.m3p;$("m4p").textContent=x.m4p;
+ $("bExplore").textContent=x.exploreBtn;$("bGames").textContent=x.play;$("bPaint").textContent=x.startPaint;$("bClock").textContent=x.showClock;
+ $("hint").textContent=x.hint;$("infoTitle").textContent=x.infoTitle;$("gamesTitle").textContent=x.gamesTitle;$("gameIntro").textContent=x.gameIntro;$("nextQ").textContent=x.newQ;
+ $("paintTitle").textContent=x.paintTitle;$("paintDesc").textContent=x.paintDesc;$("clearPaint").textContent=x.clear;$("savePaint").textContent=x.save;
+ $("clockTitle").textContent=x.clockTitle;$("settingsTitle").textContent=x.settingsTitle;$("langLabel").textContent=x.lang;$("langDesc").textContent=x.langDesc;
+ $("soundLabel").textContent=x.sound;$("soundDesc").textContent=x.soundDesc;$("themeLabel").textContent=x.theme;$("themeDesc").textContent=x.themeDesc;
+ $("soundBtn").textContent=sound?x.on:x.off;$("themeBtn").textContent=dark?x.dark:x.light;
+ buildNav(); renderPlanets(); if(qIndex>=0)newQuestion(true);
+}
+function changeLanguage(v){lang=v;localStorage.setItem("solar_lang",v);applyLanguage();toast(v==="tr"?"Dil Türkçe oldu.":v==="en"?"Language changed to English.":"تم تغيير اللغة.");}
+function toggleSound(){sound=!sound;applyLanguage();}
+function toggleTheme(){
+ dark=!dark;
+ document.documentElement.style.setProperty("--bg",dark?"#050817":"#eef3ff");
+ document.body.style.background=dark?"radial-gradient(circle at top,#111d45,#050817 48%,#02030a)":"linear-gradient(#eef3ff,#d8e5ff)";
+ document.body.style.color=dark?"#fff":"#17213b";
+ applyLanguage();
+}
+function setSpeed(v){speed=v;["pauseBtn","x1","x10","x100"].forEach(id=>$(id).classList.remove("active"));$(v===0?"pauseBtn":v===1?"x1":v===10?"x10":"x100").classList.add("active");}
+function renderPlanets(){
+ $("planetGrid").innerHTML=planets.map((p,i)=>`
+ <div class="card">
+   <div class="planet-dot" style="background:${p.color};color:${p.color}"></div>
+   <h3>${p.name}</h3><p>${p.desc[lang]}</p>
+   <div class="stat"><span>${tr().diameter}</span><span>${p.d}</span></div>
+   <div class="stat"><span>${tr().year}</span><span>${p.period} d</span></div>
+   <div class="stat"><span>${tr().moons}</span><span>${p.m}</span></div>
+   <div class="stat"><span>${tr().temp}</span><span>${p.t}</span></div>
+ </div>`).join("");
+}
+function showPlanet(p){
+ selectedPlanet=p;
+ $("planetCard").classList.remove("hidden");
+ $("pcName").textContent="🪐 "+p.name;$("pcDesc").textContent=p.desc[lang];
+ $("pcDiameter").textContent=p.d;$("pcYear").textContent=p.period+" d";$("pcMoons").textContent=p.m;$("pcTemp").textContent=p.t;
+ $("sDiameter").textContent=tr().diameter;$("sYear").textContent=tr().year;$("sMoons").textContent=tr().moons;$("sTemp").textContent=tr().temp;
+}
+function toast(text){$("toast").textContent=text;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),1700)}
+function newQuestion(keep=false){
+ if(!keep) qIndex=Math.floor(Math.random()*T[lang].questions.length);
+ const q=tr().questions[qIndex%tr().questions.length];
+ $("question").textContent=q[0];
+ $("answers").innerHTML=q[1].map(a=>`<button onclick="answer('${encodeURIComponent(a)}','${encodeURIComponent(q[2])}')">${a}</button>`).join("");
+ $("question").dataset.ready="1";
+}
+function answer(a,b){
+ a=decodeURIComponent(a);b=decodeURIComponent(b);
+ if(a===b){score+=10;toast(tr().success);$("motivation").textContent="⭐ "+tr().motivations[Math.floor(Math.random()*tr().motivations.length)]}
+ else {score=Math.max(0,score-2);toast(tr().wrong)}
+ $("score").textContent=score+" ⭐";qIndex=Math.floor(Math.random()*tr().questions.length);newQuestion(true);
+}
+const pc=$("paintCanvas"),pctx=pc.getContext("2d");let painting=false,color="#66a3ff",lastX=0,lastY=0;
+function resizePaint(){const r=pc.getBoundingClientRect();const old=pc.toDataURL();pc.width=r.width*devicePixelRatio;pc.height=r.height*devicePixelRatio;pctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);pctx.fillStyle="#061022";pctx.fillRect(0,0,r.width,r.height);const img=new Image();img.onload=()=>{pctx.drawImage(img,0,0,r.width,r.height)};img.src=old;makeColors();}
+function makeColors(){const cols=["#66a3ff","#ff5c7a","#ffd84d","#71e39a","#c88cff","#ffffff","#ff8f45"];$("paintTools").innerHTML=cols.map(c=>`<button class="color" style="background:${c}" onclick="color='${c}'"></button>`).join("");}
+function posPaint(e){const r=pc.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+pc.addEventListener("pointerdown",e=>{painting=true;const p=posPaint(e);lastX=p.x;lastY=p.y;pc.setPointerCapture(e.pointerId)});
+pc.addEventListener("pointerup",()=>painting=false);pc.addEventListener("pointermove",e=>{if(!painting)return;const p=posPaint(e);pctx.strokeStyle=color;pctx.lineWidth=8;pctx.lineCap="round";pctx.beginPath();pctx.moveTo(lastX,lastY);pctx.lineTo(p.x,p.y);pctx.stroke();lastX=p.x;lastY=p.y});
+function clearPaint(){resizePaint()}
+function savePaint(){const a=document.createElement("a");a.download="solar-explorer-resmim.png";a.href=pc.toDataURL();a.click()}
+function updateClock(){const n=new Date();$("clockTime").textContent=n.toLocaleTimeString(lang==="ar"?"ar":"tr-TR");$("clockDate").textContent=n.toLocaleDateString(lang==="ar"?"ar":"tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+setInterval(updateClock,1000);updateClock();
+
+/* Solar canvas */
+const sc=$("spaceCanvas"),sctx=sc.getContext("2d");let sw=0,sh=0,stars=[];
+function resizeSpace(){const r=sc.getBoundingClientRect();sw=sc.width=r.width*devicePixelRatio;sh=sc.height=r.height*devicePixelRatio;sctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);stars=Array.from({length:Math.floor(r.width*r.height/5000)},()=>({x:Math.random()*r.width,y:Math.random()*r.height,r:Math.random()*1.4+.2,a:Math.random()}));}
+function days2000(){return (currentDate.getTime()-new Date("2000-01-01T12:00:00Z").getTime())/86400000}
+function ppos(p,d,cx,cy){const a=p.a+d/p.period*Math.PI*2;return {x:cx+Math.cos(a)*p.orbit,y:cy+Math.sin(a)*p.orbit*.58}}
+let prev=performance.now();
+function solarLoop(now){
+ const dt=(now-prev)/1000;prev=now;
+ const r=sc.getBoundingClientRect();const W=r.width,H=r.height;const cx=W/2,cy=H/2;
+ if(speed>0)currentDate=new Date(currentDate.getTime()+dt*speed*86400000/10);
+ sctx.fillStyle="#02040b";sctx.fillRect(0,0,W,H);
+ stars.forEach(s=>{sctx.globalAlpha=.2+s.a*.8;sctx.fillStyle="white";sctx.beginPath();sctx.arc(s.x,s.y,s.r,0,Math.PI*2);sctx.fill()});sctx.globalAlpha=1;
+ planets.forEach(p=>{sctx.strokeStyle="rgba(140,160,220,.17)";sctx.beginPath();sctx.ellipse(cx,cy,p.orbit,p.orbit*.58,0,0,Math.PI*2);sctx.stroke()});
+ const g=sctx.createRadialGradient(cx,cy,2,cx,cy,70);g.addColorStop(0,"#fff7b0");g.addColorStop(.4,"#ffd34e");g.addColorStop(1,"rgba(255,120,0,0)");sctx.fillStyle=g;sctx.beginPath();sctx.arc(cx,cy,70,0,Math.PI*2);sctx.fill();sctx.fillStyle="#ffd34e";sctx.beginPath();sctx.arc(cx,cy,23,0,Math.PI*2);sctx.fill();
+ const d=days2000();
+ planets.forEach(p=>{const pt=ppos(p,d,cx,cy);if(p.name==="Satürn"){sctx.strokeStyle="#dcc998";sctx.lineWidth=4;sctx.save();sctx.translate(pt.x,pt.y);sctx.scale(1,.35);sctx.beginPath();sctx.arc(0,0,p.r*2,0,Math.PI*2);sctx.stroke();sctx.restore()}sctx.fillStyle=p.color;sctx.beginPath();sctx.arc(pt.x,pt.y,p.r,0,Math.PI*2);sctx.fill();sctx.fillStyle="rgba(255,255,255,.75)";sctx.font="11px Arial";sctx.textAlign="center";sctx.fillText(p.name,pt.x,pt.y+p.r+15);});
+ $("simDate").textContent=currentDate.toLocaleDateString(lang==="ar"?"ar":"tr-TR",{day:"numeric",month:"long",year:"numeric"});
+ requestAnimationFrame(solarLoop);
+}
+sc.addEventListener("click",e=>{const r=sc.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top,cx=r.width/2,cy=r.height/2,d=days2000();for(const p of planets){const pt=ppos(p,d,cx,cy);if(Math.hypot(mx-pt.x,my-pt.y)<p.r+14){showPlanet(p);break}}});
+setInterval(()=>{if($("spaceCanvas").getBoundingClientRect().width){}},1000);
+
+applyLanguage(); resizeSpace(); resizePaint(); requestAnimationFrame(solarLoop); setSpeed(1); go("home");
+</script>
+</body>
+</html>
