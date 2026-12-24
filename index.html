@@ -1049,6 +1049,10 @@ const p = screenPoint(x*visualScale,y*visualScale);
     canvas.width = width*dpr;
     canvas.height = height*dpr;
     ctx.setTransform(dpr,0,0,dpr,0,0);
+    
+    console.log("Canvas genişliği:", canvas.clientWidth);
+    console.log("Canvas yüksekliği:", canvas.clientHeight);
+    console.log("Gezegen sayısı:", planets.length);
 
     draw();
   }
