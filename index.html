@@ -785,10 +785,464 @@ const p = screenPoint(x*visualScale,y*visualScale);
   requestAnimationFrame(animate);
 })();
 </script>
+  
 <style>
-#explore {
-    display: none !important;
+#se-simulator {
+  background: #080d1c;
+  color: white;
+  padding: 20px;
+  border-radius: 16px;
+  margin: 20px auto;
+  max-width: 1000px;
+  font-family: Arial, sans-serif;
+}
+#se-simulator h2 { text-align:center; }
+#se-simulator .se-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  align-items:end;
+  justify-content:center;
+  margin:15px 0;
+}
+#se-simulator label {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-size:13px;
+}
+#se-simulator input,
+#se-simulator button {
+  padding:10px;
+  border-radius:8px;
+  border:1px solid #45516b;
+  background:#151e33;
+  color:white;
+}
+#se-simulator button {
+  cursor:pointer;
+  background:#1769aa;
+  border:0;
+}
+#se-simulator button:hover { background:#258bd8; }
+#se-space {
+  width:100%;
+  display:block;
+  background:#030711;
+  border-radius:12px;
+}
+#se-info {
+  text-align:center;
+  color:#a9c9ff;
+  margin-top:12px;
+  font-size:14px;
+}
+#se-legend {
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:12px;
+  margin-top:15px;
+  font-size:12px;
 }
 </style>
+
+<section id="se-simulator">
+  <h2>🌌 Solar Explorer Simulator</h2>
+
+  <p style="text-align:center;color:#a9b9d4">
+    Historical Planetary Position System
+  </p>
+
+  <div class="se-controls">
+    <label>
+      Select Date
+      <input type="date" id="se-date">
+    </label>
+
+    <button id="se-apply">Apply Date</button>
+    <button id="se-start">Start</button>
+    <button id="se-reset">Today</button>
+  </div>
+
+  <div class="se-controls">
+    <label style="min-width:220px">
+      Simulation Speed
+      <input type="range" id="se-speed"
+             min="0" max="30" value="1">
+      <span id="se-speed-value">1 day / second</span>
+    </label>
+  </div>
+
+  <canvas id="se-space" height="650"></canvas>
+
+  <div id="se-info">
+    Simulation paused
+  </div>
+
+  <div id="se-legend"></div>
+</section>
+
+<script>
+(() => {
+  const canvas = document.getElementById("se-space");
+  const ctx = canvas.getContext("2d");
+  const dateInput = document.getElementById("se-date");
+  const startBtn = document.getElementById("se-start");
+  const speedInput = document.getElementById("se-speed");
+  const speedText = document.getElementById("se-speed-value");
+  const info = document.getElementById("se-info");
+
+  // Approximate orbital elements at J2000.
+  // Rates are per Julian century.
+  const planets = [
+    {
+      name:"Mercury", color:"#aaa9a5",
+      a:.38709927, ad:.00000037,
+      e:.20563593, ed:.00001906,
+      i:7.00497902, id:-.00594749,
+      L:252.25032350, Ld:149472.67411175,
+      p:77.45779628, pd:.16047689,
+      n:48.33076593, nd:-.12534081
+    },
+    {
+      name:"Venus", color:"#e8c18b",
+      a:.72333566, ad:.00000390,
+      e:.00677672, ed:-.00004107,
+      i:3.39467605, id:-.00078890,
+      L:181.97909950, Ld:58517.81538729,
+      p:131.60246718, pd:.00268329,
+      n:76.67984255, nd:-.27769418
+    },
+    {
+      name:"Earth", color:"#399cff",
+      a:1.00000261, ad:.00000562,
+      e:.01671123, ed:-.00004392,
+      i:-.00001531, id:-.01294668,
+      L:100.46457166, Ld:35999.37244981,
+      p:102.93768193, pd:.32327364,
+      n:0, nd:0
+    },
+    {
+      name:"Mars", color:"#ed704c",
+      a:1.52371034, ad:.00001847,
+      e:.09339410, ed:.00007882,
+      i:1.84969142, id:-.00813131,
+      L:-4.55343205, Ld:19140.30268499,
+      p:-23.94362959, pd:.44441088,
+      n:49.55953891, nd:-.29257343
+    },
+    {
+      name:"Jupiter", color:"#e4b98b",
+      a:5.20288700, ad:-.00011607,
+      e:.04838624, ed:-.00013253,
+      i:1.30439695, id:-.00183714,
+      L:34.39644051, Ld:3034.74612775,
+      p:14.72847983, pd:.21252668,
+      n:100.47390909, nd:.20469106
+    },
+    {
+      name:"Saturn", color:"#e8d28c",
+      a:9.53667594, ad:-.00125060,
+      e:.05386179, ed:-.00050991,
+      i:2.48599187, id:.00193609,
+      L:49.95424423, Ld:1222.49362201,
+      p:92.59887831, pd:-.41897216,
+      n:113.66242448, nd:-.28867794
+    },
+    {
+      name:"Uranus", color:"#83dce4",
+      a:19.18916464, ad:-.00196176,
+      e:.04725744, ed:-.00004397,
+      i:.77263783, id:-.00242939,
+      L:313.23810451, Ld:428.48202785,
+      p:170.95427630, pd:.40805281,
+      n:74.01692503, nd:.04240589
+    },
+    {
+      name:"Neptune", color:"#4779e8",
+      a:30.06992276, ad:.00026291,
+      e:.00859048, ed:.00005105,
+      i:1.77004347, id:.00035372,
+      L:-55.12002969, Ld:218.45945325,
+      p:44.96476227, pd:-.32241464,
+      n:131.78422574, nd:-.00508664
+    }
+  ];
+
+  const DEG = Math.PI / 180;
+  let simDate;
+  let running = false;
+  let lastFrame = 0;
+  let lastShownDay = "";
+
+  function todayString() {
+    const d = new Date();
+    return [
+      d.getFullYear(),
+      String(d.getMonth()+1).padStart(2,"0"),
+      String(d.getDate()).padStart(2,"0")
+    ].join("-");
+  }
+
+  function parseDate(value) {
+    const parts = value.split("-").map(Number);
+    if (parts.length !== 3) return null;
+
+    const [y,m,d] = parts;
+    const test = new Date(Date.UTC(y,m-1,d,12));
+
+    if (
+      test.getUTCFullYear() !== y ||
+      test.getUTCMonth() !== m-1 ||
+      test.getUTCDate() !== d
+    ) return null;
+
+    return test;
+  }
+
+  function dateString(date) {
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth()+1).padStart(2,"0"),
+      String(date.getUTCDate()).padStart(2,"0")
+    ].join("-");
+  }
+
+  function getPlanetPosition(planet, date) {
+    const j2000 = Date.UTC(2000,0,1,12);
+    const T = (date.getTime()-j2000) /
+              (36525*86400000);
+
+    const a = planet.a + planet.ad*T;
+    const e = planet.e + planet.ed*T;
+    const inc = (planet.i + planet.id*T)*DEG;
+    const L = (planet.L + planet.Ld*T)*DEG;
+    const peri = (planet.p + planet.pd*T)*DEG;
+    const node = (planet.n + planet.nd*T)*DEG;
+
+    const M = L-peri;
+    const omega = peri-node;
+
+    // Solve Kepler's equation.
+    let E = M;
+    for(let j=0;j<12;j++) {
+      E -= (E-e*Math.sin(E)-M) /
+           (1-e*Math.cos(E));
+    }
+
+    const xv = a*(Math.cos(E)-e);
+    const yv = a*Math.sqrt(1-e*e)*Math.sin(E);
+
+    const v = Math.atan2(yv,xv);
+    const r = Math.hypot(xv,yv);
+    const u = v+omega;
+
+    const x =
+      r*(Math.cos(node)*Math.cos(u) -
+      Math.sin(node)*Math.sin(u)*Math.cos(inc));
+
+    const y =
+      r*(Math.sin(node)*Math.cos(u) +
+      Math.cos(node)*Math.sin(u)*Math.cos(inc));
+
+    return {x,y,r,a,e,inc,node,omega};
+  }
+
+  function resizeCanvas() {
+    const width = canvas.clientWidth || 800;
+    const height = 650;
+    const dpr = window.devicePixelRatio || 1;
+
+    canvas.width = width*dpr;
+    canvas.height = height*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    draw();
+  }
+
+  function draw() {
+    const w = canvas.clientWidth;
+    const h = 650;
+
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = "#030711";
+    ctx.fillRect(0,0,w,h);
+
+    const cx = w/2;
+    const cy = h/2;
+
+    // Compressed distance scale for readability.
+    const scale = Math.min(w,h)*.43 /
+                  Math.sqrt(30.07);
+
+    function screenPoint(x,y) {
+      return {
+        x:cx + x*scale,
+        y:cy - y*scale
+      };
+    }
+
+    // Draw orbits.
+    for(const planet of planets) {
+      ctx.beginPath();
+
+      for(let j=0;j<=240;j++) {
+        const E = j/240*Math.PI*2;
+        const a = planet.a;
+        const e = planet.e;
+        const inc = planet.i*DEG;
+        const node = planet.n*DEG;
+        const peri = (planet.p-planet.n)*DEG;
+
+        const xv = a*(Math.cos(E)-e);
+        const yv = a*Math.sqrt(1-e*e)*Math.sin(E);
+        const v = Math.atan2(yv,xv);
+        const u = v+peri;
+        const r = Math.hypot(xv,yv);
+
+        const x = r*(Math.cos(node)*Math.cos(u) -
+          Math.sin(node)*Math.sin(u)*Math.cos(inc));
+
+        const y = r*(Math.sin(node)*Math.cos(u) +
+          Math.cos(node)*Math.sin(u)*Math.cos(inc));
+
+        const visualScale = Math.sqrt(a)/a;
+const p = screenPoint(x*visualScale,y*visualScale);
+
+        if(j===0) ctx.moveTo(p.x,p.y);
+        else ctx.lineTo(p.x,p.y);
+      }
+
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(130,160,205,.28)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Draw Sun.
+    ctx.beginPath();
+    ctx.arc(cx,cy,13,0,Math.PI*2);
+    ctx.fillStyle = "#ffcf50";
+    ctx.shadowColor = "#ff9d22";
+    ctx.shadowBlur = 22;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "white";
+    ctx.font = "12px Arial";
+    ctx.fillText("Sun",cx+17,cy-12);
+
+    // Draw planets at selected date.
+    for(const planet of planets) {
+      const pos = getPlanetPosition(planet,simDate);
+
+      const visualScale = Math.sqrt(pos.a)/pos.a;
+      const p = screenPoint(
+        pos.x*visualScale,
+        pos.y*visualScale
+      );
+
+      const radius = Math.max(3,
+        5-Math.log2(planet.a+1)*.6);
+
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,radius,0,Math.PI*2);
+      ctx.fillStyle = planet.color;
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "11px Arial";
+      ctx.fillText(planet.name,p.x+8,p.y-8);
+    }
+
+    info.textContent =
+      (running ? "Simulation running" : "Simulation paused") +
+      " | Date: " + dateString(simDate);
+  }
+
+  function applyDate() {
+    const selected = parseDate(dateInput.value);
+
+    if(!selected) {
+      alert("Please enter a valid date.");
+      return;
+    }
+
+    simDate = selected;
+    running = false;
+    startBtn.textContent = "Start";
+    lastShownDay = dateString(simDate);
+    draw();
+  }
+
+  dateInput.value = todayString();
+  simDate = parseDate(dateInput.value);
+
+  document.getElementById("se-apply")
+    .addEventListener("click",applyDate);
+
+  document.getElementById("se-reset")
+    .addEventListener("click",() => {
+      running = false;
+      startBtn.textContent = "Start";
+      dateInput.value = todayString();
+      simDate = parseDate(dateInput.value);
+      draw();
+    });
+
+  startBtn.addEventListener("click",() => {
+    running = !running;
+    startBtn.textContent = running ? "Pause" : "Start";
+    lastFrame = 0;
+    draw();
+  });
+
+  speedInput.addEventListener("input",() => {
+    const speed = Number(speedInput.value);
+    speedText.textContent =
+      speed + " days / second";
+  });
+
+  function animate(timestamp) {
+    if(running && lastFrame) {
+      const delta = Math.min(
+        (timestamp-lastFrame)/1000,.25
+      );
+
+      const speed = Number(speedInput.value);
+
+      if(speed > 0) {
+        simDate = new Date(
+          simDate.getTime() +
+          delta*speed*86400000
+        );
+
+        const day = dateString(simDate);
+        if(day !== lastShownDay) {
+          dateInput.value = day;
+          lastShownDay = day;
+        }
+
+        draw();
+      }
+    }
+
+    lastFrame = timestamp;
+    requestAnimationFrame(animate);
+  }
+
+  const legend = document.getElementById("se-legend");
+  legend.innerHTML = planets.map(p =>
+    `<span style="color:${p.color}">● ${p.name}</span>`
+  ).join("");
+
+  window.addEventListener("resize",resizeCanvas);
+
+  resizeCanvas();
+  requestAnimationFrame(animate);
+})();
+</script>
+
 </body>
 </html>
